@@ -99,6 +99,15 @@ class Pages(Base):
         self.assertNotIn(b"savebar", page.data)
         self.assertEqual(self.client.get(f"/saved-thumb/555/{name}").data, b"picture")
 
+    def test_delete_saved_thread(self):
+        fetcher.thread.return_value = [{**OPENING, "tim": 555, "ext": ".png"}, REPLY]
+        self.post("/v/thread/100/save", what="all")
+        name = storage.list_saved()[0]["name"]
+        self.assertEqual(self.client.post(f"/delete-saved/{name}").status_code, 403)
+        self.assertFalse(storage.delete_saved("../settings.json"))
+        self.assertIn(b"Saved thread deleted", self.post(f"/delete-saved/{name}").data)
+        self.assertEqual(list((storage.SAVED_DIR / "v").iterdir()), [])
+
     def test_download_uses_original_name(self):
         response = self.client.get("/download/v/555.png?name=cat")
         self.assertIn("filename=cat.png", response.headers["Content-Disposition"])

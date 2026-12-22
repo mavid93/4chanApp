@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "delete_button.html" import delete_button %}
 {% block content %}
 <div class="column">
   <p class="muted">saved/{{ name }}</p>
+  {{ delete_button(name, token) }}
   <pre class="file">{{ text }}</pre>
 </div>
 {% endblock %}

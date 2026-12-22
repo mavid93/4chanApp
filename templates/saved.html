@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "delete_button.html" import delete_button %}
 {% block content %}
 <div class="column">
   <h1>Saved</h1>
@@ -12,6 +13,7 @@
       <div class="meta"><span>{{ item.board }}</span><span>{{ item.saved }}</span><span>{{ item.contents }}</span></div>
       {% if item.tags %}<div>Tags: {{ item.tags }}</div>{% endif %}
       {% if item.note %}<div>{{ item.note }}</div>{% endif %}
+      {{ delete_button(item.name, token) }}
     </article>
   {% else %}
     <p>Nothing saved{% if q %} that matches{% endif %} yet.</p>

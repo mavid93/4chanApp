@@ -41,6 +41,9 @@ button:hover { border-color: var(--accent); }
 .post { margin-bottom: 10px; scroll-margin-top: 70px; }
 .post img { max-width: 220px; border-radius: 8px; margin: 8px 0; }
 .post:target { border-color: var(--accent); }
+.post img.expanded, .post video { max-width: 100%; height: auto; }
+.post video { display: block; border-radius: 8px; margin: 8px 0; }
+.delete { margin-top: 6px; }
 .line { min-height: 1.55em; white-space: pre-wrap; }
 .quote { color: var(--quote); }
 .dead { color: var(--muted); text-decoration: line-through; }

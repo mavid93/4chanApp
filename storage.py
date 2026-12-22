@@ -133,6 +133,17 @@ def read_snapshot(name):
     return json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
 
 
+def delete_saved(name):
+    """Permanently remove one save: text, snapshot and thumbnails."""
+    path = _inside_saved(name)
+    if not path:
+        return False
+    shutil.rmtree(_files_folder(path), ignore_errors=True)
+    path.with_suffix(".json").unlink(missing_ok=True)
+    path.unlink()
+    return True
+
+
 def saved_thumbnail(name, tim):
     path = _inside_saved(name)
     if not path:

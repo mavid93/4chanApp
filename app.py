@@ -243,6 +243,14 @@ def saved_file(name):
     return render_template("saved_file.html", name=name, text=text)
 
 
+@app.post("/delete-saved/<path:name>")
+def delete_saved(name):
+    if not storage.delete_saved(name):
+        abort(404)
+    flash("Saved thread deleted.")
+    return redirect(url_for("saved"))
+
+
 @app.get("/saved-thumb/<int:tim>/<path:name>")
 def saved_thumb(tim, name):
     path = storage.saved_thumbnail(name, tim)

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "delete_button.html" import delete_button %}
 {% block title %}{{ title }} · ThreadSift{% endblock %}
 {% block content %}
 <div class="column">
@@ -13,6 +14,7 @@
   </p>
   {% if saved and saved.tags %}<p>Tags: {{ saved.tags }}</p>{% endif %}
   {% if saved and saved.note %}<p>{{ saved.note }}</p>{% endif %}
+  {% if saved %}{{ delete_button(saved.name, token) }}{% endif %}
 
   <form method="post" action="{{ url_for('save', board=board, number=number) }}">
     <input type="hidden" name="token" value="{{ token }}">
@@ -28,7 +30,7 @@
         {% if raw.tim and not raw.filedeleted %}
           <div class="file-info">
             {% if settings.images or saved %}
-              <a href="https://i.4cdn.org/{{ board }}/{{ raw.tim }}{{ raw.ext }}" rel="noreferrer" target="_blank">
+              <a class="pic" href="https://i.4cdn.org/{{ board }}/{{ raw.tim }}{{ raw.ext }}" rel="noreferrer" target="_blank">
                 <img loading="lazy" alt="attachment"
                      src="{% if saved %}{{ url_for('saved_thumb', tim=raw.tim, name=saved.name) }}{% else %}{{ url_for('thumb', board=board, tim=raw.tim) }}{% endif %}">
               </a>
