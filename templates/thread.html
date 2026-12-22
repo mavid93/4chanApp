@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · ThreadSift{% endblock %}
+{% block content %}
+<div class="column">
+  <h1>{{ title }}</h1>
+  <p class="muted">
+    {{ posts|length }} posts ·
+    <a href="https://boards.4chan.org/{{ board }}/thread/{{ number }}" rel="noreferrer" target="_blank">Original on 4chan</a>
+  </p>
+
+  <form method="post" action="{{ url_for('save', board=board, number=number) }}">
+    <input type="hidden" name="token" value="{{ token }}">
+
+    {% for post in posts %}
+      <article class="post" id="p{{ post.raw.no }}">
+        <div class="meta">
+          <label><input type="checkbox" name="post" value="{{ post.raw.no }}"> No.{{ post.raw.no }}</label>
+          <span>{{ post.raw.time|age }}</span>
+        </div>
+        {% if settings.images and post.raw.tim %}
+          <a href="https://i.4cdn.org/{{ board }}/{{ post.raw.tim }}{{ post.raw.ext }}" rel="noreferrer" target="_blank">
+            <img loading="lazy" referrerpolicy="no-referrer" alt="attachment" src="https://i.4cdn.org/{{ board }}/{{ post.raw.tim }}s.jpg">
+          </a>
+        {% endif %}
+        <div class="body">
+          {% for line in post.lines %}
+            <div class="line">
+              {%- for part in line -%}
+                {%- if part.kind == "reply" -%}
+                  <a class="ref" href="#p{{ part.number }}">{{ part.text }}</a>
+                {%- else -%}
+                  <span class="{{ part.kind }}">{{ part.text }}</span>
+                {%- endif -%}
+              {%- endfor -%}
+            </div>
+          {% endfor %}
+        </div>
+        {% if replies.get(post.raw.no) %}
+          <div class="replies">Replies:
+            {% for n in replies[post.raw.no] %}<a class="ref" href="#p{{ n }}">&gt;&gt;{{ n }}</a> {% endfor %}
+          </div>
+        {% endif %}
+      </article>
+    {% endfor %}
+
+    <div class="savebar">
+      <input name="tags" placeholder="Tags">
+      <input name="note" placeholder="Note">
+      <button name="what" value="selected">Save ticked <span id="count"></span></button>
+      <button name="what" value="all">Save whole thread</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

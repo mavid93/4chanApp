@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}/{{ board }}/ · ThreadSift{% endblock %}
+{% block content %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search /{{ board }}/">
+  <select name="sort">
+    {% for value, label in [("active", "Recently active"), ("new", "Newest"), ("replies", "Most replies")] %}
+      <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label><input type="checkbox" name="recent" value="1" {% if recent %}checked{% endif %}> Active in last 24h</label>
+  <button>Apply</button>
+</form>
+<p class="muted">{{ cards|length }} threads{% if removed %}, {{ removed }} filtered out{% endif %}</p>
+
+<div class="grid">
+  {% for card in cards %}
+    <article class="card">
+      {% if settings.images and card.post.tim %}
+        <img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://i.4cdn.org/{{ board }}/{{ card.post.tim }}s.jpg">
+      {% endif %}
+      <h2><a href="{{ url_for('thread', board=board, number=card.post.no) }}">{{ card.title }}</a></h2>
+      <p>{{ card.text }}</p>
+      <div class="meta">
+        <span>{{ card.post.replies }} replies</span>
+        <span>{{ card.post.time|age }}</span>
+        <form method="post" action="{{ url_for('hide', board=board, number=card.post.no) }}">
+          <input type="hidden" name="token" value="{{ token }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <button class="quiet">Hide</button>
+        </form>
+      </div>
+    </article>
+  {% else %}
+    <p>No threads match.</p>
+  {% endfor %}
+</div>
+{% endblock %}

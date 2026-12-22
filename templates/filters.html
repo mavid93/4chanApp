@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="column">
+  <h1>Filters</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label for="blocked">Blocked words or phrases, one per line. A thread is removed if its title or first post contains one.</label>
+    <textarea id="blocked" name="blocked" rows="12">{{ settings.blocked|join("\n") }}</textarea>
+    <label><input type="checkbox" name="images" {% if settings.images %}checked{% endif %}> Show images (some boards are explicit)</label>
+    <label><input type="checkbox" name="unhide"> Bring back all {{ hidden_count }} hidden threads</label>
+    <button>Save</button>
+  </form>
+</div>
+{% endblock %}

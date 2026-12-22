@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Boards you follow</h1>
+<form method="post">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="checks">
+    {% for b in all_boards %}
+      <label><input type="checkbox" name="board" value="{{ b.board }}" {% if b.board in settings.boards %}checked{% endif %}>
+        /{{ b.board }}/ {{ b.title }}</label>
+    {% endfor %}
+  </div>
+  <button>Save</button>
+</form>
+{% endblock %}

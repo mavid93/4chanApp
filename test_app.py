@@ -1,0 +1,91 @@
+"""Run with:  python -m unittest -v   (no network needed)"""
+
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import app as web
+import cleaner
+import fetcher
+import filters
+import storage
+
+NOW = int(time.time())
+OPENING = {"no": 100, "sub": "Good &amp; useful", "com": "first<br><script>alert(1)</script>",
+           "time": NOW, "last_modified": NOW, "replies": 1}
+REPLY = {"no": 101, "time": NOW,
+         "com": '<a href="#p100" class="quotelink">&gt;&gt;100</a><br><span class="quote">&gt;yes</span> long<wbr>word'}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for patch in (
+            mock.patch.object(storage, "SETTINGS_FILE", Path(folder.name) / "settings.json"),
+            mock.patch.object(storage, "SAVED_DIR", Path(folder.name) / "saved"),
+            mock.patch.object(fetcher, "catalog", return_value=[OPENING]),
+            mock.patch.object(fetcher, "thread", return_value=[OPENING, REPLY]),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.client = web.app.test_client()
+
+    def post(self, url, **data):
+        return self.client.post(url, data={"token": web.TOKEN, **data}, follow_redirects=True)
+
+
+class Logic(Base):
+    def test_cleaner(self):
+        lines, quotes = cleaner.parse(REPLY["com"])
+        self.assertEqual(quotes, [100])
+        self.assertEqual(cleaner.to_text(REPLY["com"]), ">>100\n>yes longword")
+        self.assertEqual(lines[1][0]["kind"], "quote")
+        self.assertEqual(cleaner.title_of(OPENING), "Good & useful")
+
+    def test_filters_match_whole_words(self):
+        self.assertTrue(filters.is_blocked(OPENING, ["useful"]))
+        self.assertFalse(filters.is_blocked(OPENING, ["use"]))
+        self.assertEqual(filters.visible([OPENING], "v", [], {"v": [100]}), [])
+
+    def test_save_selected_and_search(self):
+        path = storage.save_thread("v", [OPENING, REPLY], {101}, "keep\nthis", "tips")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("replies to >>100", text)
+        self.assertIn("Note: keep this", text)
+        self.assertNotIn("No.100 |", text)
+        self.assertEqual(len(storage.list_saved("longword")), 1)
+        second = storage.save_thread("v", [OPENING, REPLY], {101})
+        self.assertNotEqual(path, second)
+
+    def test_read_saved_stays_in_folder(self):
+        storage.save_thread("v", [OPENING])
+        self.assertIsNone(storage.read_saved("../settings.json"))
+
+
+class Pages(Base):
+    def test_pages_load_without_raw_post_html(self):
+        for url in ("/v/", "/v/thread/100", "/filters", "/saved"):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertNotIn(b"<script>alert", response.data)
+
+    def test_hide_and_block(self):
+        self.post("/v/hide/100")
+        self.assertIn(b"1 filtered out", self.client.get("/v/").data)
+        self.post("/filters", blocked="useful", unhide="on")
+        self.assertIn(b"1 filtered out", self.client.get("/v/").data)
+
+    def test_save_from_page(self):
+        self.assertIn(b"Tick at least one", self.post("/v/thread/100/save", what="selected").data)
+        self.assertIn(b"Saved to saved/v/", self.post("/v/thread/100/save", what="all").data)
+
+    def test_forms_need_token(self):
+        self.assertEqual(self.client.post("/v/hide/100").status_code, 403)
+        self.assertEqual(self.client.get("/v/", headers={"Host": "evil.example"}).status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

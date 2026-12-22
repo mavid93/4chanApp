@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="column">
+  <h1>Saved</h1>
+  <form class="toolbar" method="get">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search saved text, tags and notes">
+    <button>Search</button>
+  </form>
+  {% for item in items %}
+    <article class="post">
+      <h2><a href="{{ url_for('saved_file', name=item.name) }}">{{ item.title }}</a></h2>
+      <div class="meta"><span>{{ item.board }}</span><span>{{ item.saved }}</span><span>{{ item.contents }}</span></div>
+      {% if item.tags %}<div>Tags: {{ item.tags }}</div>{% endif %}
+      {% if item.note %}<div>{{ item.note }}</div>{% endif %}
+    </article>
+  {% else %}
+    <p>Nothing saved{% if q %} that matches{% endif %} yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
