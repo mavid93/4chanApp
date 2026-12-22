@@ -2,17 +2,22 @@
 
 import json
 import re
+import shutil
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+import requests
+
+import images
 from cleaner import parse, title_of, to_text
 
 ROOT = Path(__file__).resolve().parent
 SETTINGS_FILE = ROOT / "settings.json"
 SAVED_DIR = ROOT / "saved"
 
-DEFAULTS = {"boards": ["v"], "blocked": [], "hidden": {}, "images": False}
+DEFAULTS = {"boards": ["v"], "blocked": [], "hidden": {}, "images": True}
 _lock = threading.Lock()
 
 
@@ -78,10 +83,62 @@ def save_thread(board, posts, selected=None, note="", tags=""):
         try:
             with path.open("x", encoding="utf-8") as handle:
                 handle.write("\n".join(lines) + "\n")
-            return path
+            break
         except FileExistsError:
             copy += 1
             path = folder / f"{stem}-{copy}.txt"
+
+    # A copy of the posts, so the save can be shown as a thread again
+    snapshot = {"board": board, "number": number, "tags": _one_line(tags),
+                "note": _one_line(note), "whole": selected is None, "posts": chosen}
+    path.with_suffix(".json").write_text(json.dumps(snapshot), encoding="utf-8")
+    return path
+
+
+def _files_folder(text_path):
+    return text_path.with_name(text_path.stem + "_files")
+
+
+def save_thumbnails(board, text_path):
+    """Keep thumbnails next to a save. Returns how many could not be fetched."""
+    snapshot = json.loads(text_path.with_suffix(".json").read_text(encoding="utf-8"))
+    tims = [p["tim"] for p in snapshot["posts"] if p.get("tim") and not p.get("filedeleted")]
+    folder = _files_folder(text_path)
+
+    def keep(tim):
+        try:
+            source = images.thumbnail(board, tim)
+            folder.mkdir(exist_ok=True)
+            shutil.copyfile(source, folder / source.name)
+            return 0
+        except (requests.RequestException, OSError):
+            return 1
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return sum(pool.map(keep, tims))
+
+
+def _inside_saved(name):
+    path = (SAVED_DIR / name).resolve()
+    if not path.is_relative_to(SAVED_DIR.resolve()) or path.suffix != ".txt" or not path.is_file():
+        return None
+    return path
+
+
+def read_snapshot(name):
+    """The posts of a save, or None for saves made before snapshots existed."""
+    path = _inside_saved(name)
+    if not path or not path.with_suffix(".json").is_file():
+        return None
+    return json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+
+
+def saved_thumbnail(name, tim):
+    path = _inside_saved(name)
+    if not path:
+        return None
+    thumb = _files_folder(path) / f"{int(tim)}s.jpg"
+    return thumb if thumb.is_file() else None
 
 
 def list_saved(query=""):
@@ -101,7 +158,5 @@ def list_saved(query=""):
 
 
 def read_saved(name):
-    path = (SAVED_DIR / name).resolve()
-    if not path.is_relative_to(SAVED_DIR.resolve()) or path.suffix != ".txt" or not path.is_file():
-        return None
-    return path.read_text(encoding="utf-8")
+    path = _inside_saved(name)
+    return path.read_text(encoding="utf-8") if path else None

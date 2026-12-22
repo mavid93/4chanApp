@@ -4,7 +4,7 @@
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Search /{{ board }}/">
   <select name="sort">
-    {% for value, label in [("active", "Recently active"), ("new", "Newest"), ("replies", "Most replies")] %}
+    {% for value, label in [("replies", "Most replies"), ("active", "Recently active"), ("new", "Newest")] %}
       <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
@@ -16,8 +16,8 @@
 <div class="grid">
   {% for card in cards %}
     <article class="card">
-      {% if settings.images and card.post.tim %}
-        <img loading="lazy" referrerpolicy="no-referrer" alt="" src="https://i.4cdn.org/{{ board }}/{{ card.post.tim }}s.jpg">
+      {% if settings.images and card.post.tim and not card.post.filedeleted %}
+        <img loading="lazy" alt="" src="{{ url_for('thumb', board=board, tim=card.post.tim) }}">
       {% endif %}
       <h2><a href="{{ url_for('thread', board=board, number=card.post.no) }}">{{ card.title }}</a></h2>
       <p>{{ card.text }}</p>

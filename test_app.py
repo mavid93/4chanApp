@@ -10,6 +10,7 @@ import app as web
 import cleaner
 import fetcher
 import filters
+import images
 import storage
 
 NOW = int(time.time())
@@ -28,6 +29,8 @@ class Base(unittest.TestCase):
             mock.patch.object(storage, "SAVED_DIR", Path(folder.name) / "saved"),
             mock.patch.object(fetcher, "catalog", return_value=[OPENING]),
             mock.patch.object(fetcher, "thread", return_value=[OPENING, REPLY]),
+            mock.patch.object(images, "CACHE_DIR", Path(folder.name) / "cache"),
+            mock.patch.object(images, "fetch", return_value=b"picture"),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -81,6 +84,26 @@ class Pages(Base):
     def test_save_from_page(self):
         self.assertIn(b"Tick at least one", self.post("/v/thread/100/save", what="selected").data)
         self.assertIn(b"Saved to saved/v/", self.post("/v/thread/100/save", what="all").data)
+
+    def test_saved_thread_keeps_thumbnails_after_cache_is_cleared(self):
+        with_file = {**OPENING, "tim": 555, "ext": ".png", "filename": "cat"}
+        fetcher.thread.return_value = [with_file, REPLY]
+        self.post("/v/thread/100/save", what="all")
+        self.post("/clear-thumbnails")
+        self.assertEqual(images.cache_size()[0], 0)
+
+        name = storage.list_saved()[0]["name"]
+        page = self.client.get(f"/saved/{name}")
+        self.assertIn(b"Saved copy", page.data)
+        self.assertIn(b"Download original", page.data)
+        self.assertNotIn(b"savebar", page.data)
+        self.assertEqual(self.client.get(f"/saved-thumb/555/{name}").data, b"picture")
+
+    def test_download_uses_original_name(self):
+        response = self.client.get("/download/v/555.png?name=cat")
+        self.assertIn("filename=cat.png", response.headers["Content-Disposition"])
+        self.assertEqual(response.data, b"picture")
+        self.assertEqual(self.client.get("/download/v/555.exe").status_code, 404)
 
     def test_forms_need_token(self):
         self.assertEqual(self.client.post("/v/hide/100").status_code, 403)

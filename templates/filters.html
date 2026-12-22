@@ -10,5 +10,12 @@
     <label><input type="checkbox" name="unhide"> Bring back all {{ hidden_count }} hidden threads</label>
     <button>Save</button>
   </form>
+
+  <h2>Thumbnail cache</h2>
+  <p>{{ thumbs }} thumbnails, {{ "%.1f"|format(megabytes) }} MB. Saved threads keep their own copies.</p>
+  <form method="post" action="{{ url_for('clear_thumbnails') }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button>Delete cached thumbnails</button>
+  </form>
 </div>
 {% endblock %}

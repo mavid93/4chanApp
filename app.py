@@ -4,13 +4,17 @@ Run:  python app.py   then open http://127.0.0.1:5000
 """
 
 import html
+import io
 import secrets
 import time
 
-from flask import Flask, abort, flash, redirect, render_template, request, url_for
+import requests
+from flask import (Flask, abort, flash, redirect, render_template, request,
+                   send_file, url_for)
 
 import fetcher
 import filters
+import images
 import storage
 from cleaner import parse, title_of, to_text
 
@@ -89,7 +93,7 @@ def catalogue(board):
     check_board(board)
     settings = storage.load_settings()
     query = request.args.get("q", "").strip()
-    sort = request.args.get("sort", "active")
+    sort = request.args.get("sort", "replies")
     recent = request.args.get("recent") == "1"
 
     everything = fetcher.catalog(board)
@@ -100,7 +104,7 @@ def catalogue(board):
         threads = [t for t in threads if t.get("last_modified", t.get("time", 0)) >= cutoff]
 
     cards = []
-    for thread in sorted(threads, key=SORTS.get(sort, SORTS["active"]), reverse=True):
+    for thread in sorted(threads, key=SORTS.get(sort, SORTS["replies"]), reverse=True):
         title = title_of(thread)
         text = to_text(thread.get("com", ""))
         if query and query.lower() not in f"{html.unescape(thread.get('sub', ''))}\n{text}".lower():
@@ -114,14 +118,47 @@ def catalogue(board):
 @app.get("/<board>/thread/<int:number>")
 def thread(board, number):
     check_board(board)
+    return show_thread(board, number, fetcher.thread(board, number))
+
+
+def show_thread(board, number, raw_posts, saved=None):
+    """Render live posts, or a saved snapshot when saved is given."""
     posts, replies = [], {}
-    for raw in fetcher.thread(board, number):
+    for raw in raw_posts:
         lines, quotes = parse(raw.get("com", ""))
         posts.append({"raw": raw, "lines": lines})
         for quoted in quotes:
             replies.setdefault(quoted, []).append(raw["no"])
     return render_template("thread.html", board=board, number=number, posts=posts,
-                           replies=replies, title=title_of(posts[0]["raw"]))
+                           replies=replies, title=title_of(raw_posts[0]), saved=saved)
+
+
+def check_image(board, ext=".jpg"):
+    check_board(board)
+    if ext not in images.EXTENSIONS:
+        abort(404)
+
+
+@app.get("/thumb/<board>/<int:tim>")
+def thumb(board, tim):
+    check_image(board)
+    try:
+        return send_file(images.thumbnail(board, tim), max_age=86400)
+    except requests.RequestException:
+        abort(404)
+
+
+@app.get("/download/<board>/<int:tim><ext>")
+def download(board, tim, ext):
+    """The original file, at full resolution, under the poster's filename."""
+    check_image(board, ext)
+    try:
+        data = images.fetch(board, f"{tim}{ext}")
+    except requests.RequestException:
+        message = "That file is no longer available. It may have been deleted."
+        return render_template("error.html", message=message), 404
+    name = request.args.get("name") or str(tim)
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=name + ext)
 
 
 @app.post("/<board>/thread/<int:number>/save")
@@ -140,7 +177,10 @@ def save(board, number):
     except ValueError as error:
         flash(str(error))
     else:
+        failed = storage.save_thumbnails(board, path)
         flash(f"Saved to saved/{board}/{path.name}")
+        if failed:
+            flash(f"{failed} thumbnails could not be downloaded.")
     return redirect(target)
 
 
@@ -161,11 +201,11 @@ def hide(board, number):
 def filter_settings():
     if request.method == "POST":
         words = [w.strip() for w in request.form.get("blocked", "").splitlines() if w.strip()]
-        images = request.form.get("images") == "on"
+        show_images = request.form.get("images") == "on"
         unhide = request.form.get("unhide") == "on"
 
         def change(settings):
-            settings.update(blocked=words, images=images)
+            settings.update(blocked=words, images=show_images)
             if unhide:
                 settings["hidden"] = {}
 
@@ -173,7 +213,16 @@ def filter_settings():
         flash("Settings saved.")
         return redirect(url_for("filter_settings"))
     hidden = storage.load_settings()["hidden"]
-    return render_template("filters.html", hidden_count=sum(map(len, hidden.values())))
+    thumbs, megabytes = images.cache_size()
+    return render_template("filters.html", hidden_count=sum(map(len, hidden.values())),
+                           thumbs=thumbs, megabytes=megabytes)
+
+
+@app.post("/clear-thumbnails")
+def clear_thumbnails():
+    images.clear_cache()
+    flash("Cached thumbnails deleted. Saved threads keep theirs.")
+    return redirect(url_for("filter_settings"))
 
 
 @app.get("/saved")
@@ -187,7 +236,19 @@ def saved_file(name):
     text = storage.read_saved(name)
     if text is None:
         abort(404)
+    snapshot = None if request.args.get("plain") else storage.read_snapshot(name)
+    if snapshot:
+        return show_thread(snapshot["board"], snapshot["number"], snapshot["posts"],
+                           saved={"name": name, **snapshot})
     return render_template("saved_file.html", name=name, text=text)
+
+
+@app.get("/saved-thumb/<int:tim>/<path:name>")
+def saved_thumb(tim, name):
+    path = storage.saved_thumbnail(name, tim)
+    if not path:
+        abort(404)
+    return send_file(path)
 
 
 if __name__ == "__main__":
